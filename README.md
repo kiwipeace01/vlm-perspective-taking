@@ -19,14 +19,15 @@ Scenes are generated rather than collected, so the ground truth is exact and a d
 
 ## Status
 
-Work in progress. What runs today: scene generation, the four question types, scoring, three reference baselines and the linear-probe utilities, all covered by tests. What doesn't exist yet: the Hugging Face model adapter (`src/vpt/models/hf.py` is a stub) and activation extraction. There are no model results in this repo yet.
+Work in progress. Scene generation, scoring, the reference baselines, the Hugging Face adapter and the probing pipeline all run and are covered by tests. The adapter has so far only been run on the tiny randomly initialised model that the tests build, so there are no results on real models in this repo yet.
 
 ## Install
 
 Needs Python 3.10 or newer.
 
 ```bash
-pip install -e ".[dev,probes]"
+pip install -e ".[dev,probes]"      # scenes, scoring, probes and tests
+pip install -e ".[dev,probes,hf]"   # plus torch and transformers, for real models
 ```
 
 ## Usage
@@ -52,16 +53,29 @@ vpt report results/*.json
 
 The other baselines are `random`, which sits at about 50% everywhere, and `oracle`, which returns the ground truth and is only there to check the pipeline.
 
+To evaluate a model:
+
+```bash
+vpt eval --data data/v0 --model hf:<model id> --out results/<name>.json
+```
+
+`<model id>` is a Hugging Face hub id or a local directory. The adapter expects a model that loads with `AutoModelForImageTextToText` and ships a chat template. It asks each question in the model's own chat format and decodes greedily.
+
 ## Probing
 
-`vpt.probes` fits a logistic-regression probe on one feature matrix per layer and reports held-out accuracy. The split is grouped by scene, because the four questions about a scene share an image and a plain random split would leak test images into training.
+```bash
+vpt extract --data data/v0 --model hf:<model id> --out activations/<name>.npz
+vpt probe --data data/v0 --activations activations/<name>.npz --out results/<name>-probes.json
+```
 
-The experiment this is for: on incongruent trials that a model gets wrong, check whether the observer-frame answer can still be decoded from its activations, and at which layers.
+`extract` saves the activations at the last prompt token, which is the position the model predicts its answer from, for the embedding output and every layer. `probe` then fits two logistic-regression probes per layer and question type, with 5-fold cross-validation: one for the camera-frame relation and one for the observer-frame relation. It prints the best layer for each and writes all layers to the JSON file.
+
+The number to look at is the observer-frame probe, split by congruence. A probe that has only picked up the image-frame relation cannot beat chance on the observer-frame target overall, because whichever way it maps the image onto an answer, it is right on one kind of scene and wrong on the other. A layer carries the observer's view only if that probe is accurate on congruent and incongruent scenes alike.
 
 ## To do
 
-- Hugging Face adapter, then first numbers on two or three small open models
-- activation extraction, and probes for both frames' answers at every layer
+- first numbers on two or three small open models
+- probe accuracy split by whether the model's own answer was right, which is the comparison all of this is for
 - accuracy against angular disparity (how far the arrow is turned away from image-up)
 - mirror consistency: flip the image and the left/right answer has to flip with it
 - 3D scenes rendered in Unity in place of the flat map
@@ -72,6 +86,8 @@ The experiment this is for: on incongruent trials that a model gets wrong, check
 ruff check . && ruff format --check .
 pytest
 ```
+
+The tests that load a model build a tiny random LLaVA on disk, so they need the `hf` extra but no download. Without it they are skipped.
 
 The figure at the top is rendered by `python docs/make_example.py`.
 
