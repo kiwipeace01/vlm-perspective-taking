@@ -11,3 +11,15 @@ def dataset_dir(tmp_path_factory):
     out = tmp_path_factory.mktemp("dataset")
     generate(out, n_scenes=120, seed=7)
     return out
+
+
+@pytest.fixture(scope="session")
+def tiny_vlm(tmp_path_factory):
+    """Path to a tiny random vision-language model. Skips without the ``hf`` extra."""
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    from tiny_vlm import build_tiny_vlm
+
+    path = tmp_path_factory.mktemp("tiny-vlm")
+    build_tiny_vlm(path)
+    return path

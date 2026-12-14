@@ -15,7 +15,7 @@ dependencies = ["pillow>=10"]
 
 [project.optional-dependencies]
 probes = ["numpy>=1.24", "scikit-learn>=1.3"]
-hf = ["torch", "transformers"]
+hf = ["torch", "torchvision", "transformers"]
 dev = ["pytest>=7", "ruff>=0.4"]
 
 [project.scripts]

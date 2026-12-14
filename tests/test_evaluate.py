@@ -38,8 +38,3 @@ def test_results_round_trip(dataset_dir, tmp_path):
 def test_unknown_model_spec():
     with pytest.raises(ValueError):
         build_model("no-such-model")
-
-
-def test_hf_adapter_is_a_stub():
-    with pytest.raises(NotImplementedError):
-        build_model("hf:some/model")
