@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import json
 import random
+from collections.abc import Iterable, Iterator
 from dataclasses import asdict
 from pathlib import Path
+
+from PIL import Image
 
 from vpt import __version__
 from vpt.questions import Item, build_items
@@ -65,3 +68,20 @@ def load(data_dir: Path) -> tuple[dict, list[Item]]:
     with (data_dir / "items.jsonl").open(encoding="utf-8") as items_file:
         items = [Item.from_dict(json.loads(line)) for line in items_file if line.strip()]
     return meta, items
+
+
+def iter_with_images(data_dir: Path, items: Iterable[Item]) -> Iterator[tuple[Item, Image.Image]]:
+    """Yield each item together with its image.
+
+    Items are grouped by scene, so consecutive items usually share an image
+    and each file is only opened once.
+    """
+    data_dir = Path(data_dir)
+    current_path: str | None = None
+    current_image: Image.Image | None = None
+    for item in items:
+        if item.image != current_path:
+            with Image.open(data_dir / item.image) as handle:
+                current_image = handle.convert("RGB")
+            current_path = item.image
+        yield item, current_image

@@ -5,9 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PIL import Image
-
-from vpt.dataset import load
+from vpt.dataset import iter_with_images, load
 from vpt.models.base import Model
 from vpt.scoring import parse_answer, summarize
 
@@ -18,16 +16,8 @@ def evaluate(model: Model, data_dir: Path) -> dict:
     meta, items = load(data_dir)
 
     records = []
-    current_path: str | None = None
-    current_image: Image.Image | None = None
-    for item in items:
-        # Items are grouped by scene, so the image only changes every few items.
-        if item.image != current_path:
-            with Image.open(data_dir / item.image) as handle:
-                current_image = handle.convert("RGB")
-            current_path = item.image
-
-        response = model.answer(current_image, item)
+    for item, image in iter_with_images(data_dir, items):
+        response = model.answer(image, item)
         parsed = parse_answer(response, item.options)
         records.append(
             {
