@@ -11,9 +11,18 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import GroupShuffleSplit, train_test_split
-from sklearn.pipeline import make_pipeline
+from sklearn.model_selection import (
+    GroupShuffleSplit,
+    StratifiedKFold,
+    cross_val_predict,
+    train_test_split,
+)
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
+
+
+def _probe(c: float) -> Pipeline:
+    return make_pipeline(StandardScaler(), LogisticRegression(C=c, max_iter=2000))
 
 
 def probe_accuracy(
@@ -41,7 +50,7 @@ def probe_accuracy(
             np.arange(len(y)), test_size=test_size, random_state=seed, stratify=y
         )
 
-    probe = make_pipeline(StandardScaler(), LogisticRegression(C=c, max_iter=2000))
+    probe = _probe(c)
     probe.fit(x[train], y[train])
     return float(probe.score(x[test], y[test]))
 
@@ -56,3 +65,21 @@ def layerwise_accuracy(
         layer: probe_accuracy(features, labels, **kwargs)
         for layer, features in features_by_layer.items()
     }
+
+
+def out_of_fold_predictions(
+    features: np.ndarray,
+    labels: Sequence,
+    *,
+    n_splits: int = 5,
+    seed: int = 0,
+    c: float = 1.0,
+) -> np.ndarray:
+    """Predict every item's label with a probe that was not trained on it.
+
+    Uses stratified k-fold cross-validation, so each item is predicted by the
+    probe fitted on the other folds. The items must not share images with one
+    another; pass one question type at a time.
+    """
+    folds = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    return cross_val_predict(_probe(c), np.asarray(features), np.asarray(labels), cv=folds)
