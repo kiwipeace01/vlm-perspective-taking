@@ -18,6 +18,9 @@ probes = ["numpy>=1.24", "scikit-learn>=1.3"]
 hf = ["torch", "transformers"]
 dev = ["pytest>=7", "ruff>=0.4"]
 
+[project.scripts]
+vpt = "vpt.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
