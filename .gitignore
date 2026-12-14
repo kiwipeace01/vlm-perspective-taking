@@ -12,8 +12,9 @@ venv/
 .ruff_cache/
 .ipynb_checkpoints/
 
-# Generated datasets (reproducible from a seed)
+# Generated datasets (reproducible from a seed) and cached activations
 data/
+activations/
 
 # OS
 .DS_Store
