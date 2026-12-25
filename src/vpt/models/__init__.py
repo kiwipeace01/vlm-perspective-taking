@@ -12,7 +12,8 @@ def build_model(spec: str) -> Model:
     """Build a model from a short spec string.
 
     ``random``, ``camera-frame`` and ``oracle`` are reference baselines.
-    ``hf:<model id>`` loads a Hugging Face model.
+    ``hf:<model id>`` loads a Hugging Face model, and ``untrained:<model id>``
+    the same network with random weights.
     """
     if spec == "random":
         return RandomModel()
@@ -20,8 +21,9 @@ def build_model(spec: str) -> Model:
         return CameraFrameModel()
     if spec == "oracle":
         return OracleModel()
-    if spec.startswith("hf:"):
+    if spec.startswith(("hf:", "untrained:")):
         from vpt.models.hf import HFModel
 
-        return HFModel(spec.removeprefix("hf:"))
+        kind, _, model_id = spec.partition(":")
+        return HFModel(model_id, untrained=kind == "untrained")
     raise ValueError(f"unknown model spec: {spec!r}")

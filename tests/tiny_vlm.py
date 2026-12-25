@@ -78,7 +78,7 @@ def build_tiny_vlm(path: Path) -> None:
         image_seq_length=4,
     )
 
-    torch.manual_seed(0)
+    torch.manual_seed(1)
     model = LlavaForConditionalGeneration(config)
     processor = LlavaProcessor(
         image_processor=CLIPImageProcessor(

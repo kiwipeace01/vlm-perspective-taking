@@ -1,8 +1,8 @@
 """Reference baselines.
 
-None of these look at the image. They read the ground truth on the item and
-show what particular answer strategies score, which gives real models
-something to be compared against.
+None of these look at the image. One guesses, the others read the ground truth
+on the item. They show what particular answer strategies score, which gives
+real models something to be compared against.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import random
 from PIL import Image
 
 from vpt.models.base import Model
-from vpt.questions import Item
+from vpt.questions import ARROW, Item
 
 _IMAGE_TO_OBSERVER = {"above": "front", "below": "behind"}
 
@@ -34,12 +34,14 @@ class CameraFrameModel(Model):
 
     This is what complete egocentric bias looks like: perfect on camera-frame
     questions and on congruent observer-frame questions, and wrong on every
-    incongruent observer-frame question.
+    incongruent observer-frame question. It also sees where the arrow points.
     """
 
     name = "camera-frame"
 
     def answer(self, image: Image.Image, item: Item) -> str:
+        if item.frame == ARROW:
+            return item.answer
         if item.frame == "camera" or item.axis == "lateral":
             return item.camera_relation
         return _IMAGE_TO_OBSERVER[item.camera_relation]

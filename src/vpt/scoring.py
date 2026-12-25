@@ -31,7 +31,7 @@ def wilson_interval(correct: int, n: int, z: float = 1.96) -> tuple[float, float
 
 
 def summarize(records: Iterable[dict]) -> list[dict]:
-    """Accuracy per (frame, axis, congruent) cell.
+    """Accuracy per (frame, axis, congruent) cell, for the main wording.
 
     A response that could not be parsed counts as wrong and is also tallied
     under ``invalid``.
@@ -40,6 +40,8 @@ def summarize(records: Iterable[dict]) -> list[dict]:
         lambda: {"n": 0, "correct": 0, "invalid": 0}
     )
     for record in records:
+        if record.get("wording", 1) != 1:
+            continue
         cell = cells[record["frame"], record["axis"], record["congruent"]]
         cell["n"] += 1
         cell["correct"] += int(record["correct"])

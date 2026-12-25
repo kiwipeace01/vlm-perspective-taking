@@ -4,7 +4,12 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from vpt.activations import extract, load_activations, save_activations  # noqa: E402
+from vpt.activations import (  # noqa: E402
+    extract,
+    load_activations,
+    save_activations,
+    to_half,
+)
 from vpt.dataset import load  # noqa: E402
 from vpt.models import build_model  # noqa: E402
 from vpt.models.base import Model  # noqa: E402
@@ -25,7 +30,7 @@ class CountingModel(Model):
 
     def hidden_states(self, image, item):
         self.calls += 1
-        return np.full((N_LAYERS, HIDDEN_SIZE), float(self.calls))
+        return np.full((N_LAYERS, HIDDEN_SIZE), self.calls, dtype=np.float32)
 
 
 def test_extract_stacks_one_block_per_item(dataset_dir):
@@ -39,9 +44,18 @@ def test_extract_stacks_one_block_per_item(dataset_dir):
     assert features[-1, 0, 0] == len(items)
 
 
-def test_save_and_load_round_trip(tmp_path):
+def test_only_the_questions_that_probes_look_at_are_kept(balanced_dir):
+    meta, items = load(balanced_dir)
+    item_ids, _ = extract(CountingModel(), balanced_dir)
+    kept = [item for item in items if item.item_id in set(item_ids)]
+    assert len(item_ids) == len(kept) == 4 * 4 * meta["n_scenes"]  # versions x types of question
+    assert {(item.frame, item.wording) for item in kept} == {("camera", 1), ("observer", 1)}
+
+
+@pytest.mark.parametrize("precision", [np.float16, np.float32])
+def test_save_and_load_round_trip(tmp_path, precision):
     item_ids = ["a", "b", "c"]
-    features = np.arange(3 * N_LAYERS * HIDDEN_SIZE, dtype=np.float32).reshape(3, N_LAYERS, -1)
+    features = np.arange(3 * N_LAYERS * HIDDEN_SIZE, dtype=precision).reshape(3, N_LAYERS, -1)
 
     path = save_activations(tmp_path / "nested" / "run-0.5", item_ids, features)
     assert path.name == "run-0.5.npz"
@@ -55,3 +69,8 @@ def test_save_and_load_round_trip(tmp_path):
 def test_baselines_have_no_activations(dataset_dir):
     with pytest.raises(NotImplementedError):
         extract(build_model("oracle"), dataset_dir)
+
+
+def test_numbers_too_large_for_half_precision_are_rejected():
+    with pytest.raises(ValueError, match="half precision"):
+        to_half(np.full((1, 1, 2), 1e5, dtype=np.float32))
