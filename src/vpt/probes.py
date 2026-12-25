@@ -11,18 +11,13 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import (
-    GroupShuffleSplit,
-    StratifiedKFold,
-    cross_val_predict,
-    train_test_split,
-)
+from sklearn.model_selection import GroupShuffleSplit, train_test_split
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 
-def _probe(c: float) -> Pipeline:
-    return make_pipeline(StandardScaler(), LogisticRegression(C=c, max_iter=2000))
+def _probe() -> Pipeline:
+    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))
 
 
 def probe_accuracy(
@@ -32,7 +27,6 @@ def probe_accuracy(
     groups: Sequence | None = None,
     test_size: float = 0.25,
     seed: int = 0,
-    c: float = 1.0,
 ) -> float:
     """Held-out accuracy of a logistic-regression probe.
 
@@ -50,8 +44,7 @@ def probe_accuracy(
             np.arange(len(y)), test_size=test_size, random_state=seed, stratify=y
         )
 
-    probe = _probe(c)
-    probe.fit(x[train], y[train])
+    probe = _probe().fit(x[train], y[train])
     return float(probe.score(x[test], y[test]))
 
 
@@ -67,19 +60,53 @@ def layerwise_accuracy(
     }
 
 
-def out_of_fold_predictions(
-    features: np.ndarray,
-    labels: Sequence,
-    *,
-    n_splits: int = 5,
-    seed: int = 0,
-    c: float = 1.0,
-) -> np.ndarray:
-    """Predict every item's label with a probe that was not trained on it.
+def assign_folds(groups: Sequence, n_splits: int = 5, seed: int = 0) -> np.ndarray:
+    """A fold number for every item. Items of the same group always share a fold."""
+    names, index = np.unique(np.asarray(groups), return_inverse=True)
+    if len(names) < n_splits:
+        raise ValueError(f"{len(names)} groups cannot fill {n_splits} folds")
+    order = np.random.default_rng(seed).permutation(len(names))
+    return (order % n_splits)[index]
 
-    Uses stratified k-fold cross-validation, so each item is predicted by the
-    probe fitted on the other folds. The items must not share images with one
-    another; pass one question type at a time.
+
+def out_of_fold_predictions(
+    features: np.ndarray, labels: Sequence, folds: np.ndarray
+) -> np.ndarray:
+    """Predict every item's label with a probe that never saw its fold."""
+    x, y = np.asarray(features), np.asarray(labels)
+    predicted = np.empty_like(y)
+    for fold in np.unique(folds):
+        test = folds == fold
+        predicted[test] = _probe().fit(x[~test], y[~test]).predict(x[test])
+    return predicted
+
+
+def nested_predictions(
+    features: np.ndarray, labels: Sequence, folds: np.ndarray
+) -> tuple[np.ndarray, list[int]]:
+    """The same with several layers, and the layer picked without looking at the test fold.
+
+    ``features`` has shape (n_items, n_layers, d). For every test fold, each
+    layer is tried on one of the other folds after training on the rest. The
+    best layer is then fitted on everything but the test fold. Quoting the
+    best layer of a plain run instead would be too optimistic: with this many
+    layers, one of them does well by luck.
+
+    Returns the predictions and the layer picked for each fold.
     """
-    folds = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
-    return cross_val_predict(_probe(c), np.asarray(features), np.asarray(labels), cv=folds)
+    x, y = np.asarray(features), np.asarray(labels)
+    names = np.unique(folds)
+    if len(names) < 3:
+        raise ValueError("picking a layer needs at least three folds")
+    predicted, picked = np.empty_like(y), []
+    for position, fold in enumerate(names):
+        test, trial = folds == fold, folds == names[(position + 1) % len(names)]
+        train = ~test & ~trial
+        scores = [
+            _probe().fit(x[train, layer], y[train]).score(x[trial, layer], y[trial])
+            for layer in range(x.shape[1])
+        ]
+        best = int(np.argmax(scores))
+        predicted[test] = _probe().fit(x[~test, best], y[~test]).predict(x[test, best])
+        picked.append(best)
+    return predicted, picked
