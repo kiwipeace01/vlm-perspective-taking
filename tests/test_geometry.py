@@ -12,8 +12,11 @@ from vpt.geometry import (
     is_congruent,
     mirror_heading,
     mirror_point,
+    opposite_point,
+    pointing,
     relation,
     rightward_offset,
+    turn_heading,
 )
 
 OBSERVER = Point(100.0, 100.0)
@@ -80,3 +83,26 @@ def test_mirroring():
     assert mirror_heading(90.0) == 270.0
     assert mirror_heading(0.0) == 0.0
     assert mirror_heading(180.0) == 180.0
+
+
+@pytest.mark.parametrize(
+    ("heading", "lateral", "sagittal"),
+    [
+        (0, None, "up"),
+        (45, "right", "up"),
+        (90, "right", None),
+        (180, None, "down"),
+        (225, "left", "down"),
+        (341, None, "up"),  # within 20 degrees of straight up
+        (339, "left", "up"),
+    ],
+)
+def test_pointing(heading, lateral, sagittal):
+    assert pointing(Axis.LATERAL, heading) == lateral
+    assert pointing(Axis.SAGITTAL, heading) == sagittal
+
+
+def test_the_other_side():
+    assert opposite_point(Point(100.0, 60.0), centre=Point(120.0, 90.0)) == Point(140.0, 120.0)
+    assert turn_heading(30.0) == 210.0
+    assert turn_heading(200.0) == 20.0

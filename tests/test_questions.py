@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 
 from vpt.geometry import Point
-from vpt.questions import OBSERVER_NAME, Item, build_items
+from vpt.questions import ARROW, OBSERVER_NAME, Item, build_items
 from vpt.scenes import Placed, Scene, Shape, sample_scene
 
 
@@ -72,3 +72,35 @@ def test_mirroring_flips_left_right_only():
 def test_item_round_trips_through_dict():
     for item in build_items("s", "s.png", _scene(135.0)):
         assert Item.from_dict(item.to_dict()) == item
+
+
+def test_control_questions():
+    items = build_items("s", "s.png", _scene(135.0), controls=True)
+    assert len({item.item_id for item in items}) == len(items) == 8
+    arrows = {item.axis: item for item in items if item.frame == ARROW}
+    assert arrows["lateral"].answer == "right"
+    assert arrows["sagittal"].answer == "down"
+
+    first = {item.axis: item for item in items if item.frame == "observer" and item.wording == 1}
+    other = {item.axis: item for item in items if item.wording == 2}
+    for axis in ("lateral", "sagittal"):
+        assert other[axis].question != first[axis].question
+        assert other[axis].options == first[axis].options
+        assert other[axis].answer == first[axis].answer
+
+
+def test_no_arrow_question_when_the_answer_is_unclear():
+    items = build_items("s", "s.png", _scene(5.0), controls=True)
+    assert [item.axis for item in items if item.frame == ARROW] == ["sagittal"]
+
+
+def test_swapping_only_changes_the_order_of_the_options():
+    plain = build_items("s", "s.png", _scene(135.0), controls=True)
+    swapped = build_items("s", "s.png", _scene(135.0), controls=True, swapped=True)
+    for one, other in zip(plain, swapped, strict=True):
+        first, second = one.options
+        assert one.question.endswith(f"Answer with one word: {first} or {second}.")
+        assert other.question.endswith(f"Answer with one word: {second} or {first}.")
+        assert one.question.index(first) < one.question.index(second)
+        assert other.question.index(second) < other.question.index(first)
+        assert (other.options, other.answer) == (one.options, one.answer)

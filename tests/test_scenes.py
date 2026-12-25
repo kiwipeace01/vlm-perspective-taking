@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import math
 import random
+from itertools import product
 
 import pytest
 
-from vpt.scenes import Scene, SceneConfig, is_unambiguous, sample_scene
+from vpt.geometry import turn_heading
+from vpt.scenes import BALANCED, Scene, SceneConfig, is_unambiguous, sample_scene
 
 
 def _positions(scene: Scene):
@@ -62,3 +64,35 @@ def test_round_trip_through_dict():
 def test_too_many_distractors():
     with pytest.raises(ValueError):
         sample_scene(random.Random(0), SceneConfig(n_distractors=50))
+
+
+def test_versions_turn_the_arrow_or_move_the_target():
+    rng = random.Random(4)
+    for _ in range(50):
+        scene = sample_scene(rng, BALANCED, (True, False, True))
+        turned, moved, both = list(scene.versions().values())[1:]
+        assert scene.versions()["original"] == scene
+        assert _positions(turned) == _positions(scene)
+        assert turned.heading == both.heading == turn_heading(scene.heading)
+        assert moved.heading == scene.heading
+        assert moved.target == both.target
+        assert moved.distractors == both.distractors == scene.distractors
+        before, after = scene.target.position, moved.target.position
+        middle = ((before.x + after.x) / 2, (before.y + after.y) / 2)
+        assert middle == pytest.approx((scene.observer.x, scene.observer.y))
+
+
+@pytest.mark.parametrize("wanted", list(product((True, False), repeat=3)))
+def test_every_version_of_a_layout_respects_the_config(wanted):
+    rng = random.Random(6)
+    for _ in range(20):
+        scene = sample_scene(rng, BALANCED, wanted)
+        for version in scene.versions().values():
+            assert version.layout() == wanted
+            arrow, target, *others = _positions(version)
+            assert (arrow.x > 224, arrow.y > 224) == (target.x > 224, target.y > 224) == wanted[:2]
+            assert all(40 <= c <= 408 for p in (arrow, target) for c in (p.x, p.y))
+            assert is_unambiguous(arrow, version.heading, target, BALANCED.min_gap)
+            for i, p in enumerate((arrow, target, *others)):
+                for q in (arrow, target, *others)[i + 1 :]:
+                    assert math.hypot(p.x - q.x, p.y - q.y) >= BALANCED.min_distance - 0.1

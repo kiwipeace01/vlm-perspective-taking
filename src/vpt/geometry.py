@@ -92,6 +92,30 @@ def angular_disparity(heading: float) -> float:
     return min(h, 360.0 - h)
 
 
+def pointing(axis: Axis, heading: float, margin: float = 20.0) -> str | None:
+    """Which way an arrow with this heading points on the image, along one axis.
+
+    None when the arrow is within ``margin`` degrees of pointing neither way.
+    """
+    sideways, up = math.sin(math.radians(heading)), math.cos(math.radians(heading))
+    component = sideways if axis is Axis.LATERAL else up
+    if abs(component) < math.sin(math.radians(margin)):
+        return None
+    if axis is Axis.LATERAL:
+        return "right" if component > 0 else "left"
+    return "up" if component > 0 else "down"
+
+
+def opposite_point(point: Point, centre: Point) -> Point:
+    """The point just as far from ``centre``, on the other side of it."""
+    return Point(round(2 * centre.x - point.x, 1), round(2 * centre.y - point.y, 1))
+
+
+def turn_heading(heading: float) -> float:
+    """The opposite heading."""
+    return (heading + 180.0) % 360.0
+
+
 def mirror_point(point: Point, width: float) -> Point:
     """Reflect a point across the vertical centre line of an image of this width."""
     return Point(width - point.x, point.y)

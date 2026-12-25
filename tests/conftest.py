@@ -14,6 +14,14 @@ def dataset_dir(tmp_path_factory):
 
 
 @pytest.fixture(scope="session")
+def balanced_dir(tmp_path_factory):
+    """A small balanced dataset: 32 scenes in four versions each."""
+    out = tmp_path_factory.mktemp("balanced")
+    generate(out, n_scenes=32, seed=3, balanced=True)
+    return out
+
+
+@pytest.fixture(scope="session")
 def tiny_vlm(tmp_path_factory):
     """Path to a tiny random vision-language model. Skips without the ``hf`` extra."""
     pytest.importorskip("torch")
